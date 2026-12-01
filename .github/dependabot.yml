@@ -1,0 +1,70 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '05:00'
+      timezone: Europe/Paris
+    labels: [dependencies]
+    commit-message:
+      prefix: chore
+    groups:
+      frontend:
+        patterns: ['react*', '@types/react*', 'vite', '@vitejs/*', 'vitest', '@vitest/*', '@testing-library/*', '@playwright/test', 'jsdom', 'typescript']
+        update-types: [minor, patch]
+      backend:
+        patterns: ['fastify', '@fastify/*', '@sinclair/typebox', 'better-sqlite3', 'dotenv', 'ws', '@types/better-sqlite3', '@types/ws']
+        update-types: [minor, patch]
+      tooling:
+        patterns: ['eslint*', '@eslint/*', 'typescript-eslint', '@commitlint/*', 'semantic-release', '@semantic-release/*', 'concurrently', 'tsx', '@types/node']
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '05:00'
+      timezone: Europe/Paris
+    labels: [dependencies]
+    commit-message:
+      prefix: chore
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '05:00'
+      timezone: Europe/Paris
+    labels: [dependencies]
+    commit-message:
+      prefix: chore
+    groups:
+      github-actions:
+        patterns: ['*']
+        update-types: [minor, patch]
+
+  - package-ecosystem: terraform
+    directory: /terraform
+    schedule:
+      interval: weekly
+      day: monday
+      time: '05:00'
+      timezone: Europe/Paris
+    labels: [dependencies]
+    commit-message:
+      prefix: chore
+
+  - package-ecosystem: helm
+    directory: /charts/poker-express
+    schedule:
+      interval: weekly
+      day: monday
+      time: '05:00'
+      timezone: Europe/Paris
+    labels: [dependencies]
+    commit-message:
+      prefix: chore

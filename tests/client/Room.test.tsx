@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { api } from '../../src/client/api.js';
+import { api, ApiClientError } from '../../src/client/api.js';
 import { Room } from '../../src/client/components/Room.js';
 import { translate, type TFunction } from '../../src/client/i18n.js';
 import { playRoomSound } from '../../src/client/sound.js';
-import type { RealtimeMessage, RoomSnapshot, RoomTheme } from '../../src/shared/types.js';
+import type { HistoryItem, RealtimeMessage, RoomSnapshot, RoomTheme } from '../../src/shared/types.js';
 
 vi.mock('../../src/client/sound.js', () => ({
   playRoomSound: vi.fn(),
@@ -107,6 +107,14 @@ function renderRoom(snapshot = roomSnapshot(), slug = snapshot.room.slug) {
   );
 }
 
+function estimate(id: string, archivedAt: string | null = null): HistoryItem {
+  return {
+    id, title: `ARCH-${id}`, deckKey: 'fibonacci', deckValues: ['3', '5', '8'], suggestedValue: '5', finalValue: '8',
+    createdAt: '2026-01-01T00:00:00Z', revealedAt: '2026-01-01T00:01:00Z', finalizedAt: '2026-01-01T00:02:00Z', archivedAt,
+    votes: [{ participantId: 'alex', displayName: 'Alex', value: '8', isAbstention: false }]
+  };
+}
+
 beforeEach(() => {
   localStorage.clear();
   MockWebSocket.instances = [];
@@ -121,6 +129,62 @@ afterEach(() => {
 });
 
 describe('Room', () => {
+  it('archive et restaure une estimation en conservant ses détails dans les archives', async () => {
+    const user = userEvent.setup();
+    const snapshot = roomSnapshot();
+    snapshot.history = [estimate('1'), estimate('2'), estimate('3', '2026-01-02T00:00:00Z')];
+    const update = vi.spyOn(api, 'setHistoryArchived').mockResolvedValue(undefined);
+    renderRoom(snapshot);
+    await screen.findByText('ARCH-1');
+    expect(screen.queryByText('ARCH-3')).not.toBeInTheDocument();
+    await user.click(screen.getByText('ARCH-1'));
+    const archived = { ...snapshot, history: snapshot.history.map((item) => item.id === '1' ? { ...item, archivedAt: '2026-01-03T00:00:00Z' } : item) };
+    vi.mocked(api.room).mockResolvedValue(archived);
+    await user.click(screen.getByRole('button', { name: 'Archiver ARCH-1' }));
+    expect(update).toHaveBeenCalledWith('AGILE', '1', true);
+    expect(screen.queryByText('ARCH-1')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Archives (2)' }));
+    await user.click(screen.getByText('ARCH-1'));
+    const details = within(screen.getByText('ARCH-1').closest('details')!);
+    expect(details.getByText('Suggéré')).toBeVisible();
+    expect(details.getByText('5', { exact: true })).toBeVisible();
+    vi.mocked(api.room).mockResolvedValue(snapshot);
+    await user.click(screen.getByRole('button', { name: 'Restaurer ARCH-1' }));
+    expect(update).toHaveBeenLastCalledWith('AGILE', '1', false);
+    expect(screen.queryByText('ARCH-1')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Historique (2)' }));
+    expect(screen.getByText('ARCH-1')).toBeVisible();
+  });
+
+  it('archive tout le carnet et permet de retrouver toutes les estimations', async () => {
+    const user = userEvent.setup();
+    const snapshot = roomSnapshot();
+    snapshot.history = [estimate('1'), estimate('2')];
+    const archiveAll = vi.spyOn(api, 'archiveHistory').mockResolvedValue(undefined);
+    renderRoom(snapshot);
+    await screen.findByText('ARCH-1');
+    vi.mocked(api.room).mockResolvedValue({ ...snapshot, history: snapshot.history.map((item) => ({ ...item, archivedAt: '2026-01-02T00:00:00Z' })) });
+    await user.click(screen.getByRole('button', { name: 'Tout archiver' }));
+    expect(archiveAll).toHaveBeenCalledWith('AGILE');
+    expect(screen.queryByText('ARCH-1')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Tout archiver' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Archives (2)' }));
+    expect(screen.getByText('ARCH-1')).toBeVisible();
+    expect(screen.getByText('ARCH-2')).toBeVisible();
+  });
+
+  it('conserve les estimations et affiche une erreur si l’archivage échoue', async () => {
+    const user = userEvent.setup();
+    const snapshot = roomSnapshot();
+    snapshot.history = [estimate('1')];
+    vi.spyOn(api, 'archiveHistory').mockRejectedValue(new ApiClientError('HISTORY_NOT_FOUND'));
+    renderRoom(snapshot);
+    await user.click(await screen.findByRole('button', { name: 'Tout archiver' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Cette estimation est introuvable');
+    expect(screen.getByText('ARCH-1')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Tout archiver' })).toBeEnabled();
+  });
+
   it('conserve un thème local validé malgré les snapshots temps réel et l’utilise pour les sons', async () => {
     localStorage.setItem('poker-express-theme:AGILE', 'invalid-theme');
     const user = userEvent.setup();
@@ -206,7 +270,7 @@ describe('Room', () => {
     renderRoom(roomSnapshot('train'));
 
     expect(await screen.findByLabelText('Thème')).toHaveValue('train');
-    expect(document.documentElement.dataset.theme).toBe('train');
+    await waitFor(() => expect(document.documentElement.dataset.theme).toBe('train'));
   });
 
   it('se replie sur le thème serveur si la suppression d’un thème local invalide échoue', async () => {

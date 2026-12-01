@@ -26,6 +26,7 @@ describe('migrations SQLite', () => {
     expect(columns('participants')).not.toContain('avatar_style');
     expect(columns('participants')).not.toContain('is_admin');
     expect(columns('stories')).toContain('title');
+    expect(columns('stories')).toContain('archived_at');
     expect(columns('stories')).not.toContain('url');
 
     database.prepare(`
@@ -45,7 +46,7 @@ describe('migrations SQLite', () => {
     database.prepare("UPDATE participants SET avatar = 'pirate_punk' WHERE id = 'participant-1'").run();
     expect(database.prepare('SELECT avatar, avatar_image FROM participants').get()).toEqual({ avatar: 'pirate_punk', avatar_image: null });
     expect(database.prepare('SELECT title FROM stories').get()).toEqual({ title: 'EXP-1 — titre unique' });
-    expect((database.prepare('SELECT name FROM schema_migrations').all() as { name: string }[]).map(({ name }) => name)).toEqual(['001_initial.sql', '003_flexible_avatars.sql']);
+    expect((database.prepare('SELECT name FROM schema_migrations').all() as { name: string }[]).map(({ name }) => name)).toEqual(['001_initial.sql', '003_flexible_avatars.sql', '004_archive_history.sql']);
     database.close();
   });
 
@@ -74,6 +75,35 @@ describe('migrations SQLite', () => {
     expect(database.prepare('SELECT participant_id, value FROM votes').get()).toEqual({ participant_id: 'participant-1', value: '1' });
     expect(database.pragma('foreign_key_check')).toEqual([]);
     expect((database.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'participants'").get() as { sql: string }).sql).not.toContain('CHECK(avatar IN');
+    database.close();
+  });
+
+  it('ajoute l’archivage à une base existante sans modifier les estimations ni les votes', () => {
+    const database = new Database(':memory:');
+    database.pragma('foreign_keys = ON');
+    database.exec(readFileSync(path.resolve('migrations/001_initial.sql'), 'utf8'));
+    database.exec(readFileSync(path.resolve('migrations/003_flexible_avatars.sql'), 'utf8'));
+    database.exec(`
+      CREATE TABLE schema_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL);
+      INSERT INTO schema_migrations VALUES ('001_initial.sql', '2026-01-01'), ('003_flexible_avatars.sql', '2026-01-01');
+      INSERT INTO rooms (id, slug, name, default_deck_key, created_at)
+      VALUES ('room-1', 'HISTORY', 'History', 'fibonacci', '2026-01-01');
+      INSERT INTO participants (id, room_id, display_name, role, created_at, last_seen_at)
+      VALUES ('participant-1', 'room-1', 'Alice', 'voter', '2026-01-01', '2026-01-01');
+      INSERT INTO stories (id, room_id, title, deck_key, deck_values_json, status, suggested_value, final_value, created_at, revealed_at, finalized_at)
+      VALUES ('story-1', 'room-1', 'Ancienne estimation', 'fibonacci', '["5","8"]', 'finalized', '6.5', '8', '2026-01-01', '2026-01-02', '2026-01-03');
+      INSERT INTO votes (story_id, participant_id, value, created_at, updated_at)
+      VALUES ('story-1', 'participant-1', '8', '2026-01-01', '2026-01-01');
+    `);
+    const originalStory = database.prepare('SELECT * FROM stories').get();
+    const originalVotes = database.prepare('SELECT * FROM votes').all();
+
+    runMigrations(database, path.resolve('migrations'));
+    runMigrations(database, path.resolve('migrations'));
+
+    expect(database.prepare('SELECT * FROM stories').get()).toEqual({ ...originalStory as object, archived_at: null });
+    expect(database.prepare('SELECT * FROM votes').all()).toEqual(originalVotes);
+    expect(database.pragma('foreign_key_check')).toEqual([]);
     database.close();
   });
 });

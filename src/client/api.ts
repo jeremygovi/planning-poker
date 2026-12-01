@@ -48,6 +48,9 @@ export const api = {
     request<RoomSnapshot>(`/api/rooms/${encodeURIComponent(slug)}/role`, { method: 'PATCH', body: JSON.stringify({ role }) }),
   archiveRoom: (slug: string) => request<void>(`/api/rooms/${encodeURIComponent(slug)}/archive`, { method: 'POST' }),
   restoreRoom: (slug: string) => request<void>(`/api/rooms/${encodeURIComponent(slug)}/restore`, { method: 'POST' }),
+  setHistoryArchived: (slug: string, storyId: string, archived: boolean) =>
+    request<void>(`/api/rooms/${encodeURIComponent(slug)}/history/${encodeURIComponent(storyId)}`, { method: 'PATCH', body: JSON.stringify({ archived }) }),
+  archiveHistory: (slug: string) => request<void>(`/api/rooms/${encodeURIComponent(slug)}/history/archive`, { method: 'POST' }),
   startStory: (slug: string, body: { title: string; timerDurationSeconds: number | null }) =>
     request<RoomSnapshot>(`/api/rooms/${encodeURIComponent(slug)}/stories`, { method: 'POST', body: JSON.stringify(body) }),
   cancelStory: (slug: string) => request<void>(`/api/rooms/${encodeURIComponent(slug)}/stories/active`, { method: 'DELETE' }),

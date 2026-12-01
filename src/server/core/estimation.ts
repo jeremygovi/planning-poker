@@ -28,6 +28,13 @@ export function calculateEstimation(deckKey: DeckKey, values: string[]): Estimat
   const deck = DECKS[deckKey];
   if (deck.numeric) {
     const average = values.reduce((sum, value) => sum + parseDeckNumber(value), 0) / values.length;
+    if (deckKey === 'fibonacci') {
+      // Keep suggestions on the deck; prefer the higher card when equally close.
+      const closest = deck.values.reduce((best, value) =>
+        Math.abs(parseDeckNumber(value) - average) <= Math.abs(parseDeckNumber(best) - average) ? value : best
+      );
+      return { suggestion: closest, unanimous: false };
+    }
     return { suggestion: formatAverage(average), unanimous: false };
   }
 

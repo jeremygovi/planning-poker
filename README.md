@@ -4,6 +4,10 @@ Poker Express est une application de planning poker temps réel, bilingue et aut
 
 ![Aperçu d’une salle Poker Express avec quatre participants](./docs/poker-express-preview.png)
 
+Pour le jeu Fibonacci, la suggestion retient le vote le plus fréquent. En cas d’égalité, elle choisit la carte Fibonacci la plus proche de la moyenne des votes exprimés (la carte supérieure en cas d’équidistance). Les abstentions sont exclues du calcul.
+
+Dans le carnet de voyage, ouvrez une estimation pour l’archiver, ou utilisez **Tout archiver**. L’onglet **Archives** conserve les détails, les votes et les valeurs finales, et permet de restaurer chaque estimation. L’archivage est partagé par toute la salle et conservé après redémarrage. Les données existantes sont conservées lors de la migration automatique au démarrage.
+
 ## Choisir un déploiement
 
 | Cible | Méthode | Stockage |
@@ -124,11 +128,13 @@ Le serveur nécessite Node.js 24 uniquement si les commandes npm sont lancées d
 
 Chaque pull request exécute :
 
-- Commitlint sur le titre et les commits de la PR ;
+- Commitlint sur le titre et les commits de la PR, y compris après modification du titre ;
 - TypeScript, ESLint, tests et build applicatif ;
 - tests Playwright ;
 - build de l’image de production ;
-- validation des fichiers Compose, du chart Helm et de Terraform.
+- validation des fichiers Compose, du chart Helm, de Terraform et des workflows GitHub Actions.
+
+La CI utilise les mêmes commandes Make qu’en local. Elle reste compatible avec la file de fusion GitHub et peut être appelée par le workflow de release. `make e2e` conserve les rapports et traces dans `playwright-report/` et `test-results/`, qui sont joints à la CI en cas d’échec.
 
 Les messages suivent [Conventional Commits](https://www.conventionalcommits.org/) :
 
@@ -136,9 +142,16 @@ Les messages suivent [Conventional Commits](https://www.conventionalcommits.org/
 feat: add a new voting deck
 fix: preserve room settings after restart
 docs: clarify Kubernetes installation
+chore: Bump development dependencies
 ```
 
-Après merge sur `main`, Semantic Release détermine la prochaine version à partir des commits, crée le tag et la GitHub Release, puis publie une image multi-architecture `linux/amd64` et `linux/arm64` sur Docker Hub. Renovate est configuré dans [`renovate.json`](./renovate.json) pour maintenir npm, les images Docker, les GitHub Actions, Helm et Terraform.
+Après merge sur `main` (ou lancement manuel du workflow Release sur cette branche), la CI complète doit réussir avant la publication. [`release.config.js`](./release.config.js) configure l’analyse des commits, les notes de version et la release GitHub, avec les commentaires automatiques désactivés.
+
+Le workflow calcule d’abord la prochaine version en simulation avec [`scripts/release-plan.mjs`](./scripts/release-plan.mjs). Lorsqu’une version est prévue, il publie l’image `docker.io/jeremygovi/planning-poker:x.y.z` pour `linux/amd64` et `linux/arm64`, crée le tag Git et la release GitHub, puis promeut les alias `x.y`, `x` et `latest`. Les commits `chore:` seuls ne déclenchent pas de release. Le nom public de l’image est indépendant du compte utilisé pour se connecter à Docker Hub.
+
+Configurer les secrets Actions `DOCKER_USERNAME` et `DOCKER_PASSWORD` avec un compte autorisé à publier cette image, ainsi que les règles de protection de `main`. Le jeton GitHub fourni par Actions est utilisé par le job de publication.
+
+Les mises à jour sont gérées par [Dependabot](./.github/dependabot.yml) chaque lundi à 05 h, heure de Paris, pour npm, Docker, GitHub Actions, Helm et Terraform. Les mises à jour npm mineures et correctives sont regroupées par frontend, backend et outillage ; les versions majeures sont proposées séparément. [`renovate.json`](./renovate.json) désactive explicitement Renovate pour éviter des PR concurrentes de deux robots. Les alertes et mises à jour de sécurité Dependabot se configurent également dans les paramètres de sécurité GitHub du dépôt.
 
 ## Authentification et sécurité
 

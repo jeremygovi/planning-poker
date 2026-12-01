@@ -229,7 +229,12 @@ export function Room({
         </div>
         <aside className="room-side-column">
           {!snapshot.story && <Participants snapshot={snapshot} reactions={reactions} onReact={sendReaction} t={t} />}
-          <History items={snapshot.history} roomTheme={effectiveTheme} t={t} locale={locale} />
+          <History key={slug} items={snapshot.history} roomTheme={effectiveTheme} t={t} locale={locale} onError={handleError} onChange={async (storyId, archived) => {
+            setError('');
+            if (storyId === null) await api.archiveHistory(slug);
+            else await api.setHistoryArchived(slug, storyId, archived);
+            await load();
+          }} />
           {!snapshot.story && <button className="archive-button" type="button" onClick={async () => {
             if (!window.confirm(t('archiveConfirm'))) return;
             try { await api.archiveRoom(slug); navigate('/'); } catch (reason) { setError(messageFor(reason)); }
@@ -475,10 +480,46 @@ function ReactionTarget({ participant, meId, reactions, onReact, size = 'medium'
   );
 }
 
-function History({ items, roomTheme, t, locale }: { items: HistoryItem[]; roomTheme: RoomTheme; t: TFunction; locale: Locale }) {
+function History({ items, roomTheme, t, locale, onChange, onError }: {
+  items: HistoryItem[];
+  roomTheme: RoomTheme;
+  t: TFunction;
+  locale: Locale;
+  onChange: (storyId: string | null, archived: boolean) => Promise<void>;
+  onError: (reason: unknown) => void;
+}) {
+  const [showArchived, setShowArchived] = useState(false);
+  const [pending, setPending] = useState(false);
+  const archivedCount = items.filter((item) => item.archivedAt !== null).length;
+  const visibleItems = items.filter((item) => (item.archivedAt !== null) === showArchived);
+  const changeArchive = async (storyId: string | null, archived: boolean) => {
+    setPending(true);
+    try { await onChange(storyId, archived); }
+    catch (reason) { onError(reason); }
+    finally { setPending(false); }
+  };
   return (
-    <section className="side-card history-card"><div className="side-card-heading"><div><p className="eyebrow">HISTORIQUE</p><h2>{t('history')}</h2></div><span className="count-badge">{items.length}</span></div>
-      {items.length ? <div className="history-list">{items.map((item) => { const link = urlInText(item.title); return <details key={item.id}><summary><span className="history-route"><i /><span><strong>{item.title}</strong><small>{new Intl.DateTimeFormat(locale, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(item.finalizedAt))}</small></span></span><b>{item.finalValue}</b></summary><div className="history-detail">{link && <a href={link.href} target="_blank" rel="noreferrer">{link.hostname} ↗</a>}<p><span>{t('suggested')}</span><strong>{item.suggestedValue ? voteValueLabel(item.suggestedValue, t) : '—'}</strong></p><div className="history-votes">{item.votes.map((vote) => <span key={vote.participantId}>{vote.displayName} <b>{vote.isAbstention ? abstainLabel(roomTheme, t) : voteValueLabel(vote.value, t)}</b></span>)}</div></div></details>; })}</div> : <p className="muted history-empty">{t('noHistory')}</p>}
+    <section className="side-card history-card">
+      <div className="side-card-heading"><div><p className="eyebrow">{t('historyCurrent')}</p><h2>{t('history')}</h2></div><span className="count-badge">{items.length}</span></div>
+      <div className="history-filters" role="group" aria-label={t('historyView')}>
+        <button type="button" aria-pressed={!showArchived} onClick={() => setShowArchived(false)}>{t('historyCurrent')} <span>({items.length - archivedCount})</span></button>
+        <button type="button" aria-pressed={showArchived} onClick={() => setShowArchived(true)}>{t('historyArchives')} <span>({archivedCount})</span></button>
+      </div>
+      {!showArchived && visibleItems.length > 0 && <button className="button button-ghost compact history-archive-all" type="button" disabled={pending} onClick={() => void changeArchive(null, true)}>{t('archiveAllEstimates')}</button>}
+      {visibleItems.length ? <div className="history-list">{visibleItems.map((item) => {
+        const link = urlInText(item.title);
+        return (
+          <details key={item.id}>
+            <summary><span className="history-route"><i /><span><strong>{item.title}</strong><small>{new Intl.DateTimeFormat(locale, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(item.finalizedAt))}</small></span></span><b>{item.finalValue}</b></summary>
+            <div className="history-detail">
+              {link && <a href={link.href} target="_blank" rel="noreferrer">{link.hostname} ↗</a>}
+              <p><span>{t('suggested')}</span><strong>{item.suggestedValue ? voteValueLabel(item.suggestedValue, t) : '—'}</strong></p>
+              <div className="history-votes">{item.votes.map((vote) => <span key={vote.participantId}>{vote.displayName} <b>{vote.isAbstention ? abstainLabel(roomTheme, t) : voteValueLabel(vote.value, t)}</b></span>)}</div>
+              <button className="button button-ghost compact history-archive-action" type="button" disabled={pending} aria-label={t(showArchived ? 'restoreEstimateLabel' : 'archiveEstimateLabel', { title: item.title })} onClick={() => void changeArchive(item.id, !showArchived)}>{t(showArchived ? 'restoreEstimate' : 'archiveEstimate')}</button>
+            </div>
+          </details>
+        );
+      })}</div> : <p className="muted history-empty">{t(showArchived ? 'noHistoryArchives' : 'noHistory')}</p>}
     </section>
   );
 }
