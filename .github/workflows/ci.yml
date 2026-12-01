@@ -84,7 +84,7 @@ jobs:
           docker compose -f docker-compose.yaml config --quiet
           docker compose -f docker-compose-dev.yaml --profile dev --profile tools --profile e2e config --quiet
       - name: Set up Helm
-        uses: azure/setup-helm@v4
+        uses: azure/setup-helm@v5
       - name: Validate Helm chart
         run: |
           helm lint charts/poker-express --strict
