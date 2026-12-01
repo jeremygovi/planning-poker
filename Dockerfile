@@ -1,4 +1,4 @@
-FROM node:24-alpine AS dependencies
+FROM node:25-alpine AS dependencies
 
 WORKDIR /app
 RUN apk add --no-cache python3 make g++
@@ -18,14 +18,14 @@ COPY public ./public
 COPY src ./src
 RUN npm run build && npm prune --omit=dev
 
-FROM node:24-bookworm AS e2e
+FROM node:25-bookworm AS e2e
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci && npx playwright install --with-deps chromium
 COPY . .
 CMD ["npm", "run", "test:e2e"]
 
-FROM node:24-alpine AS runtime
+FROM node:25-alpine AS runtime
 
 ARG VERSION=dev
 ARG REVISION=unknown
