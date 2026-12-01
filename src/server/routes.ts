@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import {
   CreateRoomBodySchema,
   FinalizeBodySchema,
+  HistoryItemParamsSchema,
   JoinRoomBodySchema,
   ProfileBodySchema,
   ReactionBodySchema,
@@ -10,6 +11,7 @@ import {
   StartStoryBodySchema,
   TimerBodySchema,
   UpdateRoomBodySchema,
+  UpdateHistoryBodySchema,
   UpdateRoleBodySchema,
   VoteBodySchema
 } from '../shared/schemas.js';
@@ -88,6 +90,24 @@ export function registerRoomRoutes(
   app.get<{ Params: SlugParams }>('/api/rooms/:slug/history', async (request) =>
     snapshot(request, request.params.slug).history
   );
+
+  app.patch<{ Params: SlugParams & { storyId: string }; Body: { archived: boolean } }>(
+    '/api/rooms/:slug/history/:storyId',
+    { schema: { params: HistoryItemParamsSchema, body: UpdateHistoryBodySchema } },
+    async (request, reply) => {
+      requireRoomParticipant(request, request.params.slug);
+      service.setHistoryArchived(request.params.slug, request.params.storyId, request.body.archived);
+      void hub.broadcast(request.params.slug, 'history.changed');
+      return reply.code(204).send();
+    }
+  );
+
+  app.post<{ Params: SlugParams }>('/api/rooms/:slug/history/archive', async (request, reply) => {
+    requireRoomParticipant(request, request.params.slug);
+    service.archiveHistory(request.params.slug);
+    void hub.broadcast(request.params.slug, 'history.changed');
+    return reply.code(204).send();
+  });
 
   app.patch<{
     Params: SlugParams;

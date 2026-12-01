@@ -2,26 +2,29 @@ name: CI
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, edited]
   merge_group:
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
 
 jobs:
   commit-messages:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Set up Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -31,43 +34,36 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: printf '%s\n' "$PR_TITLE" | npx commitlint
       - name: Validate Conventional Commits
-        run: npx commitlint --from "${{ github.event.pull_request.base.sha }}" --to "${{ github.event.pull_request.head.sha }}" --verbose
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: npx commitlint --from "$BASE_SHA" --to "$HEAD_SHA" --verbose
 
   quality:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
-      - name: Set up Node.js
-        uses: actions/setup-node@v6
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm run lint
-      - run: npm test
-      - run: npm run build
+        uses: actions/checkout@v7
+      - name: Prepare environment
+        run: cp .env.sample .env
+      - run: make typecheck lint test
       - name: Build production container
-        run: docker build --tag poker-express:ci .
+        run: make build
 
   end-to-end:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
-      - name: Build Playwright image
-        run: docker build --target e2e --tag poker-express:e2e .
+        uses: actions/checkout@v7
+      - name: Prepare environment
+        run: cp .env.sample .env
       - name: Run multi-user journey
-        run: |
-          mkdir -p playwright-report test-results
-          docker run --rm --env CI=true \
-            --volume "$PWD/playwright-report:/app/playwright-report" \
-            --volume "$PWD/test-results:/app/test-results" \
-            poker-express:e2e
+        run: make e2e
       - name: Upload Playwright diagnostics
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-diagnostics
           path: |
@@ -78,9 +74,10 @@ jobs:
 
   infrastructure:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
       - name: Validate Compose files
         run: |
           cp .env.sample .env
@@ -106,3 +103,17 @@ jobs:
       - name: Validate Terraform
         working-directory: terraform
         run: terraform validate
+
+  workflows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Validate GitHub Actions workflows
+        run: |
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges:true \
+            --volume "$PWD/.github/workflows:/repo/.github/workflows:ro" \
+            --workdir /repo rhysd/actionlint:1.7.7 \
+            .github/workflows/ci.yml .github/workflows/release.yml

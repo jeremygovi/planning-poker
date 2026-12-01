@@ -57,6 +57,7 @@ interface StoryRow {
   created_at: string;
   revealed_at: string | null;
   finalized_at: string | null;
+  archived_at: string | null;
 }
 
 interface VoteRow {
@@ -475,6 +476,23 @@ export class RoomService {
     this.db.prepare("UPDATE stories SET status = 'cancelled', finalized_at = ? WHERE id = ?").run(nowIso(), story.id);
   }
 
+  setHistoryArchived(slug: string, storyId: string, archived: boolean): void {
+    const room = this.roomBySlug(slug);
+    const result = this.db.prepare(`
+      UPDATE stories SET archived_at = ?
+      WHERE id = ? AND room_id = ? AND status = 'finalized'
+    `).run(archived ? nowIso() : null, storyId, room.id);
+    if (result.changes === 0) throw new AppError('HISTORY_NOT_FOUND', 404);
+  }
+
+  archiveHistory(slug: string): void {
+    const room = this.roomBySlug(slug);
+    this.db.prepare(`
+      UPDATE stories SET archived_at = ?
+      WHERE room_id = ? AND status = 'finalized' AND archived_at IS NULL
+    `).run(nowIso(), room.id);
+  }
+
   timer(slug: string, input: { action: unknown; durationSeconds?: unknown }): void {
     const room = this.roomBySlug(slug);
     const story = this.activeStory(room.id);
@@ -577,7 +595,6 @@ export class RoomService {
       SELECT * FROM stories
       WHERE room_id = ? AND status = 'finalized'
       ORDER BY finalized_at DESC
-      LIMIT 50
     `).all(room.id) as StoryRow[];
     const history: HistoryItem[] = historyRows.map((item) => ({
       id: item.id,
@@ -589,6 +606,7 @@ export class RoomService {
       createdAt: item.created_at,
       revealedAt: item.revealed_at ?? item.created_at,
       finalizedAt: item.finalized_at ?? item.created_at,
+      archivedAt: item.archived_at,
       votes: this.votes(item.id).map((vote) => ({
         participantId: vote.participant_id,
         displayName: vote.display_name,

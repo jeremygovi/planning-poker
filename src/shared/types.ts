@@ -88,6 +88,7 @@ export interface HistoryItem {
   createdAt: string;
   revealedAt: string;
   finalizedAt: string;
+  archivedAt: string | null;
   votes: VoteView[];
 }
 
@@ -120,6 +121,7 @@ export type RealtimeEventType =
   | 'vote.status_changed'
   | 'story.revealed'
   | 'story.finalized'
+  | 'history.changed'
   | 'timer.changed'
   | 'room.settings_changed';
 

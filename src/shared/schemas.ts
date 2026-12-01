@@ -66,6 +66,11 @@ export const StartStoryBodySchema = Type.Object({
 
 export const VoteBodySchema = Type.Object({ value: Type.String({ minLength: 1, maxLength: 16 }) }, { additionalProperties: false });
 export const FinalizeBodySchema = Type.Object({ finalValue: Type.String({ minLength: 1, maxLength: 32 }) }, { additionalProperties: false });
+export const UpdateHistoryBodySchema = Type.Object({ archived: Type.Boolean() }, { additionalProperties: false });
+export const HistoryItemParamsSchema = Type.Object({
+  slug: Type.String({ minLength: 1, maxLength: 64 }),
+  storyId: Type.String({ minLength: 1, maxLength: 64 })
+}, { additionalProperties: false });
 export const TimerBodySchema = Type.Object({
   action: Type.Union([Type.Literal('start'), Type.Literal('pause'), Type.Literal('resume'), Type.Literal('reset')]),
   durationSeconds: Type.Optional(Type.Union([

@@ -40,6 +40,18 @@ async function join(
   return response.json() as JoinRoomResponse;
 }
 
+async function completeStory(cookie: string, slug: string, title: string): Promise<string> {
+  const started = await app.inject({
+    method: 'POST', url: `/api/rooms/${slug}/stories`, headers: { cookie }, payload: { title }
+  });
+  expect(started.statusCode).toBe(201);
+  const storyId = (started.json() as RoomSnapshot).story!.id;
+  expect((await app.inject({ method: 'PUT', url: `/api/rooms/${slug}/vote`, headers: { cookie }, payload: { value: '8' } })).statusCode).toBe(204);
+  expect((await app.inject({ method: 'POST', url: `/api/rooms/${slug}/reveal`, headers: { cookie } })).statusCode).toBe(204);
+  expect((await app.inject({ method: 'POST', url: `/api/rooms/${slug}/finalize`, headers: { cookie }, payload: { finalValue: '8' } })).statusCode).toBe(204);
+  return storyId;
+}
+
 function config() {
   return loadConfig({
     dataDir: directory,
@@ -60,6 +72,83 @@ afterEach(async () => {
 });
 
 describe('Poker Express API', () => {
+  it('révèle et conserve une suggestion Fibonacci malgré un changement du jeu par défaut', async () => {
+    const alice = await login();
+    const bob = await login();
+    const neutral = await login();
+    const room = await createRoom(alice, 'Fibonacci', 'fibonacci');
+    for (const [cookie, name] of [[alice, 'Alice'], [bob, 'Bob'], [neutral, 'Noa']]) await join(cookie, room.slug, name);
+    await app.inject({ method: 'POST', url: `/api/rooms/${room.slug}/stories`, headers: { cookie: alice }, payload: { title: 'FIB-1' } });
+    for (const [cookie, value] of [[alice, '3'], [bob, '8'], [neutral, 'abstain']]) {
+      await app.inject({ method: 'PUT', url: `/api/rooms/${room.slug}/vote`, headers: { cookie }, payload: { value } });
+    }
+    await app.inject({ method: 'PATCH', url: `/api/rooms/${room.slug}`, headers: { cookie: alice }, payload: { defaultDeckKey: 'scrum' } });
+    expect((await app.inject({ method: 'POST', url: `/api/rooms/${room.slug}/reveal`, headers: { cookie: alice } })).statusCode).toBe(204);
+    const revealed = (await app.inject({ method: 'GET', url: `/api/rooms/${room.slug}`, headers: { cookie: alice } })).json() as RoomSnapshot;
+    expect(revealed.story).toMatchObject({ deckKey: 'fibonacci', suggestedValue: '5', unanimous: false });
+    await app.inject({ method: 'POST', url: `/api/rooms/${room.slug}/finalize`, headers: { cookie: alice }, payload: { finalValue: '5' } });
+    const completed = (await app.inject({ method: 'GET', url: `/api/rooms/${room.slug}`, headers: { cookie: alice } })).json() as RoomSnapshot;
+    expect(completed.history[0]).toMatchObject({ deckKey: 'fibonacci', suggestedValue: '5', finalValue: '5', archivedAt: null });
+  });
+
+  it('archive et restaure sans perdre les détails, en contrôlant la salle et les droits', async () => {
+    const alice = await login();
+    const observer = await login();
+    const outsider = await login();
+    const room = await createRoom(alice);
+    await join(alice, room.slug, 'Alice');
+    await join(observer, room.slug, 'Noa', 'observer');
+    const storyId = await completeStory(alice, room.slug, 'ARCH-1');
+    const endpoint = `/api/rooms/${room.slug}/history/${storyId}`;
+    const original = (await app.inject({ method: 'GET', url: `/api/rooms/${room.slug}`, headers: { cookie: alice } })).json() as RoomSnapshot;
+    expect((await app.inject({ method: 'PATCH', url: endpoint, payload: { archived: true } })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'PATCH', url: endpoint, headers: { cookie: outsider }, payload: { archived: true } })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'POST', url: `/api/rooms/${room.slug}/history/archive`, headers: { cookie: outsider } })).statusCode).toBe(403);
+    for (const payload of [{ archived: 'invalid' }, { archived: true, extra: true }, {}]) {
+      expect((await app.inject({ method: 'PATCH', url: endpoint, headers: { cookie: observer }, payload })).statusCode).toBe(400);
+    }
+    expect((await app.inject({ method: 'PATCH', url: endpoint, headers: { cookie: observer }, payload: { archived: true } })).statusCode).toBe(204);
+    const archived = (await app.inject({ method: 'GET', url: `/api/rooms/${room.slug}`, headers: { cookie: alice } })).json() as RoomSnapshot;
+    expect(archived.history[0]).toEqual({ ...original.history[0], archivedAt: expect.any(String) });
+    expect((await app.inject({ method: 'GET', url: `/api/rooms/${room.slug}/history`, headers: { cookie: alice } })).json()).toEqual(archived.history);
+    expect((await app.inject({ method: 'PATCH', url: endpoint, headers: { cookie: observer }, payload: { archived: false } })).statusCode).toBe(204);
+    expect((await app.inject({ method: 'GET', url: `/api/rooms/${room.slug}/history`, headers: { cookie: alice } })).json()).toEqual(original.history);
+
+    const other = await createRoom(alice, 'Autre salle');
+    await join(alice, other.slug, 'Alice');
+    const otherStoryId = await completeStory(alice, other.slug, 'Autre estimation');
+    expect((await app.inject({ method: 'PATCH', url: `/api/rooms/${other.slug}/history/${storyId}`, headers: { cookie: alice }, payload: { archived: true } })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'PATCH', url: `/api/rooms/${room.slug}/history/missing`, headers: { cookie: alice }, payload: { archived: true } })).json()).toEqual({ code: 'HISTORY_NOT_FOUND' });
+
+    const active = (await app.inject({ method: 'POST', url: `/api/rooms/${room.slug}/stories`, headers: { cookie: alice }, payload: { title: 'En cours' } })).json() as RoomSnapshot;
+    expect((await app.inject({ method: 'PATCH', url: `/api/rooms/${room.slug}/history/${active.story!.id}`, headers: { cookie: alice }, payload: { archived: true } })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'POST', url: `/api/rooms/${room.slug}/history/archive`, headers: { cookie: observer } })).statusCode).toBe(204);
+    const afterBulk = (await app.inject({ method: 'GET', url: `/api/rooms/${room.slug}`, headers: { cookie: alice } })).json() as RoomSnapshot;
+    expect(afterBulk.story).toEqual(active.story);
+    expect(afterBulk.history[0].archivedAt).not.toBeNull();
+    expect((await app.inject({ method: 'GET', url: `/api/rooms/${other.slug}/history`, headers: { cookie: alice } })).json()).toEqual([expect.objectContaining({ id: otherStoryId, archivedAt: null })]);
+  });
+
+  it('garde accessibles plus de cinquante estimations après archivage du carnet', async () => {
+    const cookie = await login();
+    const room = await createRoom(cookie);
+    await join(cookie, room.slug, 'Alice');
+    const ids: string[] = [];
+    for (let index = 0; index < 52; index++) ids.push(await completeStory(cookie, room.slug, `ARCH-${index}`));
+    const archiveUrl = `/api/rooms/${room.slug}/history/archive`;
+    expect((await app.inject({ method: 'POST', url: archiveUrl, headers: { cookie } })).statusCode).toBe(204);
+    const historyUrl = `/api/rooms/${room.slug}/history`;
+    const archived = (await app.inject({ method: 'GET', url: historyUrl, headers: { cookie } })).json() as RoomSnapshot['history'];
+    expect(archived).toHaveLength(52);
+    expect(archived.every((item) => item.archivedAt !== null && item.votes.length === 1)).toBe(true);
+    expect((await app.inject({ method: 'POST', url: archiveUrl, headers: { cookie } })).statusCode).toBe(204);
+    expect((await app.inject({ method: 'GET', url: historyUrl, headers: { cookie } })).json()).toEqual(archived);
+    expect((await app.inject({ method: 'PATCH', url: `/api/rooms/${room.slug}/history/${ids[0]}`, headers: { cookie }, payload: { archived: false } })).statusCode).toBe(204);
+    const restored = (await app.inject({ method: 'GET', url: historyUrl, headers: { cookie } })).json() as RoomSnapshot['history'];
+    expect(restored.find((item) => item.id === ids[0])).toMatchObject({ title: 'ARCH-0', archivedAt: null, finalValue: '8' });
+    expect(restored.filter((item) => item.archivedAt !== null)).toHaveLength(51);
+  });
+
   it('expose un healthcheck, protège les routes et ouvre une session applicative sans secret partagé', async () => {
     expect((await app.inject({ method: 'GET', url: '/health' })).json()).toEqual({ status: 'ok' });
     const anonymousSession = await app.inject({ method: 'GET', url: '/api/session' });
@@ -346,6 +435,7 @@ describe('Poker Express API', () => {
     await app.inject({
       method: 'POST', url: `/api/rooms/${room.slug}/finalize`, headers: { cookie: adminCookie }, payload: { finalValue: '8' }
     });
+    await app.inject({ method: 'POST', url: `/api/rooms/${room.slug}/history/archive`, headers: { cookie: adminCookie } });
 
     await app.close();
     app = await buildApp(config());
@@ -366,6 +456,8 @@ describe('Poker Express API', () => {
     expect(restored.room.name).toBe('Train persistant');
     expect(restored.history[0]).toMatchObject({ title: 'PERSIST-1 — Persistance', finalValue: '8', suggestedValue: '8' });
     expect(restored.history[0].votes[0]).toMatchObject({ displayName: 'Alice', value: '8' });
+    expect(restored.history[0].archivedAt).toEqual(expect.any(String));
+    expect((await app.inject({ method: 'PATCH', url: `/api/rooms/${room.slug}/history/${restored.history[0].id}`, headers: { cookie: adminCookie }, payload: { archived: false } })).statusCode).toBe(204);
     expect((await app.inject({
       method: 'PATCH', url: `/api/rooms/${room.slug}`, headers: { cookie: adminCookie }, payload: { soundEnabled: false }
     })).statusCode).toBe(204);

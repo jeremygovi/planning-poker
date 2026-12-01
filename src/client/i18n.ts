@@ -115,7 +115,16 @@ const fr = {
   timerReset: 'Remettre à zéro',
   timerExpired: 'Temps écoulé',
   history: 'Carnet de voyage',
-  noHistory: 'Les estimations terminées apparaîtront ici.',
+  noHistory: 'Les estimations terminées non archivées apparaîtront ici.',
+  historyCurrent: 'Historique',
+  historyArchives: 'Archives',
+  historyView: 'Afficher les estimations',
+  noHistoryArchives: 'Aucune estimation archivée.',
+  archiveEstimate: 'Archiver',
+  archiveEstimateLabel: 'Archiver {{title}}',
+  restoreEstimate: 'Restaurer',
+  restoreEstimateLabel: 'Restaurer {{title}}',
+  archiveAllEstimates: 'Tout archiver',
   final: 'Final',
   suggested: 'Suggéré',
   votes: 'Votes',
@@ -141,7 +150,8 @@ const fr = {
   errorREACTION_SELF_TARGET: 'Choisissez un collègue pour cette réaction.',
   errorAvatarFile: 'Choisissez une image JPG, PNG ou WebP de moins de 5 Mo.',
   errorROOM_ARCHIVED: 'Cette salle est archivée.',
-  errorINVALID_REQUEST: 'Certains champs sont invalides.'
+  errorINVALID_REQUEST: 'Certains champs sont invalides.',
+  errorHISTORY_NOT_FOUND: 'Cette estimation est introuvable dans l’historique de la salle.'
 } as const;
 
 const en: Record<keyof typeof fr, string> = {
@@ -167,13 +177,15 @@ const en: Record<keyof typeof fr, string> = {
   resultTitle: 'Cards on the table', unanimousTitle: 'Same destination!', unanimousCopy: 'The team is perfectly aligned.', suggestion: 'Suggestion', noSuggestion: 'No suggestion',
   finalValue: 'Final estimate', finalValuePlaceholder: 'E.g. 5 or split it', validate: 'Confirm and continue', waitingReveal: 'Your card is down. It stays secret until reveal.',
   observerCopy: 'You are observing this round. Cards will appear on reveal.', timerStart: 'Start', timerPause: 'Pause', timerResume: 'Resume', timerReset: 'Reset', timerExpired: 'Time is up',
-  history: 'Travel log', noHistory: 'Completed estimates will appear here.', final: 'Final', suggested: 'Suggested', votes: 'Votes', archiveRoom: 'Archive room',
+  history: 'Travel log', noHistory: 'Completed, unarchived estimates will appear here.', final: 'Final', suggested: 'Suggested', votes: 'Votes', archiveRoom: 'Archive room',
+  historyCurrent: 'History', historyArchives: 'Archives', historyView: 'Show estimates', noHistoryArchives: 'No archived estimates.',
+  archiveEstimate: 'Archive', archiveEstimateLabel: 'Archive {{title}}', restoreEstimate: 'Restore', restoreEstimateLabel: 'Restore {{title}}', archiveAllEstimates: 'Archive all',
   archiveConfirm: 'Archive this room? Its history will remain available.', connectionLost: 'Real-time connection lost — retrying…', ariaNavigation: 'Main navigation', ariaDeck: 'Estimation cards',
   loading: 'Laying the tracks…', close: 'Close', errorGeneric: 'A signal failure occurred.', errorAUTH_REQUIRED: 'Your session expired. Please log in again.',
   errorTOO_MANY_ATTEMPTS: 'Too many attempts. Try again in one minute.', errorINVALID_STORY_TITLE: 'Add a title or link for the user story.', errorACTIVE_STORY_EXISTS: 'A user story is already active.',
   errorNO_VOTES: 'At least one person must play a card.', errorMEMBERSHIP_LOCKED: 'The voter or observer role is locked during the round.', errorJOIN_REQUIRED: 'Join the room to perform this action.', errorOBSERVER_CANNOT_VOTE: 'Observers do not take part in voting.', errorINVALID_AVATAR_IMAGE: 'This profile photo is invalid.', errorAvatarFile: 'Choose a JPG, PNG or WebP image under 5 MB.',
   errorREACTION_RATE_LIMITED: 'Easy on the reactions! Try again in a few seconds.', errorREACTION_TARGET_NOT_FOUND: 'This person is no longer in the room.', errorREACTION_SELF_TARGET: 'Choose a teammate for this reaction.',
-  errorROOM_ARCHIVED: 'This room is archived.', errorINVALID_REQUEST: 'Some fields are invalid.'
+  errorROOM_ARCHIVED: 'This room is archived.', errorINVALID_REQUEST: 'Some fields are invalid.', errorHISTORY_NOT_FOUND: 'This estimate was not found in the room history.'
 };
 
 const dictionaries = { fr, en };

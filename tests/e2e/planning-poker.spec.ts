@@ -155,7 +155,8 @@ test('tous les participants pilotent les manches tandis que seuls les votants po
     await vote(alice, '3');
     await vote(bob, '8');
     await alice.getByRole('button', { name: /Révéler les cartes/ }).click();
-    await expect(camille.getByText('5.5', { exact: true })).toBeVisible();
+    await expect(camille.locator('.table-center-mark strong')).toHaveText('5');
+    await expect(observer.getByLabel('Estimation finale')).toHaveValue('5');
     await observer.getByLabel('Estimation finale').fill('à découper');
     await observer.getByRole('button', { name: /Valider et continuer/ }).click();
     await expect(camille.getByLabel('Titre ou lien de la user story')).toBeVisible();
@@ -167,6 +168,29 @@ test('tous les participants pilotent les manches tandis que seuls les votants po
     await expect(camille.locator('.history-list details')).toHaveCount(3);
     await expect(camille.getByText('À préciser', { exact: true })).toBeVisible();
     await expect(observer.getByLabel('Titre ou lien de la user story')).toBeVisible();
+
+    const firstEstimate = observer.locator('.history-list details').filter({ hasText: 'EXP-101 — paiement en un clic' });
+    await firstEstimate.locator('summary').click();
+    await firstEstimate.getByRole('button', { name: 'Archiver EXP-101 — paiement en un clic', exact: true }).click();
+    await expect(camille.locator('.history-list details')).toHaveCount(2);
+    await expect(bob.locator('.history-list details')).toHaveCount(2);
+    await camille.getByRole('button', { name: 'Archives (1)', exact: true }).click();
+    const archivedEstimate = camille.locator('.history-list details');
+    await expect(archivedEstimate).toHaveCount(1);
+    await archivedEstimate.locator('summary').click();
+    await expect(archivedEstimate.locator('.history-votes')).toContainText('Alicia');
+    await archivedEstimate.getByRole('button', { name: 'Restaurer EXP-101 — paiement en un clic', exact: true }).click();
+    await expect(observer.locator('.history-list details')).toHaveCount(3);
+
+    await bob.getByRole('button', { name: 'Tout archiver', exact: true }).click();
+    await expect(observer.locator('.history-list details')).toHaveCount(0);
+    await observer.getByRole('button', { name: 'Archives (3)', exact: true }).click();
+    await expect(observer.locator('.history-list details')).toHaveCount(3);
+    await observer.reload();
+    await expect(observer.locator('.history-list details')).toHaveCount(0);
+    await observer.getByRole('button', { name: 'Archives (3)', exact: true }).click();
+    await expect(observer.locator('.history-list details')).toHaveCount(3);
+    await expect(observer.locator('.history-list')).toContainText('à découper');
 
     await alice.getByRole('button', { name: 'Poker Express', exact: true }).click();
     await alice.getByRole('button', { name: 'Nouvelle salle' }).click();

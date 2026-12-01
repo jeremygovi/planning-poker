@@ -17,22 +17,26 @@ dev: ## Lancer l'application sur le port habituel avec rechargement automatique
 
 test: ## Exécuter les tests unitaires et API
 	$(DEV_COMPOSE) --profile tools build poker-express-tools
-	$(DEV_COMPOSE) --profile tools run --rm poker-express-tools npm test
+	$(DEV_COMPOSE) --profile tools run --rm -T poker-express-tools npm test
 
 e2e: ## Exécuter le parcours Playwright
 	$(DEV_COMPOSE) --profile e2e build poker-express-e2e
-	$(DEV_COMPOSE) --profile e2e run --rm poker-express-e2e
+	mkdir -p playwright-report test-results
+	$(DEV_COMPOSE) --profile e2e run --rm -T --env CI \
+		--volume "$(CURDIR)/playwright-report:/app/playwright-report" \
+		--volume "$(CURDIR)/test-results:/app/test-results" \
+		poker-express-e2e
 
 lint: ## Vérifier la qualité du code
 	$(DEV_COMPOSE) --profile tools build poker-express-tools
-	$(DEV_COMPOSE) --profile tools run --rm poker-express-tools npm run lint
+	$(DEV_COMPOSE) --profile tools run --rm -T poker-express-tools npm run lint
 
 typecheck: ## Vérifier les types TypeScript
 	$(DEV_COMPOSE) --profile tools build poker-express-tools
-	$(DEV_COMPOSE) --profile tools run --rm poker-express-tools npm run typecheck
+	$(DEV_COMPOSE) --profile tools run --rm -T poker-express-tools npm run typecheck
 
 build: ## Construire l'application complète
-	$(DEV_COMPOSE) build --no-cache poker-express
+	$(DEV_COMPOSE) build poker-express
 
 up: ## Démarrer Poker Express au premier plan
 	$(PROD_COMPOSE) up
